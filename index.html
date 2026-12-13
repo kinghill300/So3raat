@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f3ea">
+  <meta name="description" content="حاسبة سعرات وخطة أكل مصري لأربع أسابيع، مع بدائل وملف PDF.">
+  <title>سُفرة | خطتك بأكل مصري</title>
+  <link rel="icon" href="assets/favicon.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="catalog.js"></script>
+  <script defer src="planner.js"></script>
+  <script defer src="pdf.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-inner">
+      <a class="brand" href="#top" aria-label="سفرة، بداية الصفحة"><span class="brand-mark" aria-hidden="true"><i></i></span><span>سُفرة<small lang="en" dir="ltr">SOFRA</small></span></a>
+      <nav aria-label="التنقل الرئيسي">
+        <a href="#calculator">حاسبة السعرات</a>
+        <button type="button" class="nav-link" data-open-converter>حاسبة البدائل</button>
+        <button type="button" class="outline compact" id="nav-plan" hidden>خطتي <span aria-hidden="true">↙</span></button>
+      </nav>
+    </div>
+  </header>
+  <main id="top">
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <div class="overline"><i></i> تخطيط الوجبات بالأكل المصري</div>
+        <h1 id="hero-title">نظّم أكلك،<br><em>على ذوقك.</em></h1>
+        <p>احسب احتياجك، واستلم خطة ٤ أسابيع من أكلات البيت المصري. غيّر أي وجبة في يومك، وسُفرة تضبط حصص الباقي.</p>
+        <div class="hero-actions"><a class="primary" href="#calculator">احسب سعراتك <span aria-hidden="true">↙</span></a><button class="text-link" type="button" data-open-converter>جرّب حاسبة البدائل</button></div>
+        <div class="hero-meta"><span><b id="catalog-short">١٬٠٠٠+</b> تشكيلة مصرية</span><span><b>٢٨</b> يوم قابل للتعديل</span><span><b dir="ltr">PDF</b> للأوفلاين</span></div>
+      </div>
+      <div class="hero-art">
+        <img src="assets/hero.jpg" width="1200" height="800" alt="طبق فراخ مشوية مع رز بالشعرية وسلطة بلدي">
+        <div class="art-caption"><span class="plate" aria-hidden="true">◉</span><span><b>فراخ مشوية ورز بالشعرية</b><small>من أطباق سُفرة</small></span></div>
+      </div>
+    </section>
+
+    <section class="workspace wrap" id="calculator" aria-labelledby="workspace-title">
+      <div class="workspace-head">
+        <div><div class="overline"><i></i> مخطّط الوجبات</div><h2 id="workspace-title">خطتك تبدأ من هنا</h2></div>
+        <ol class="steps" aria-label="مراحل إعداد الخطة">
+          <li id="step-1" aria-current="step"><button type="button" data-stage="1"><span>١</span> السعرات</button></li>
+          <li id="step-2"><button type="button" data-stage="2" disabled><span>٢</span> تفضيلاتك</button></li>
+          <li id="step-3"><button type="button" data-stage="3" disabled><span>٣</span> خطتك</button></li>
+        </ol>
+      </div>
+      <section id="stage-1" class="stage">
+        <div class="calc-grid">
+          <form id="profile" class="card form-card">
+            <h3>احسب احتياجك اليومي</h3>
+            <p class="muted">ادخل بياناتك الأساسية علشان نحسب السعرات حسب نشاطك وهدفك.</p>
+            <div class="field-grid">
+              <label>الحساب على أساس<select name="sex" required><option value="">اختار</option><option value="m">ذكر</option><option value="f">أنثى</option></select></label>
+              <label>العمر <small>سنة</small><input name="age" type="number" inputmode="numeric" min="18" max="90" required placeholder="٣٠"></label>
+              <label>الطول <small>سم</small><input name="height" type="number" inputmode="numeric" min="120" max="230" required placeholder="١٧٠"></label>
+              <label>الوزن <small>كجم</small><input name="weight" type="number" inputmode="decimal" min="35" max="300" step="0.1" required placeholder="٨٠"></label>
+              <label>مستوى النشاط<select name="activity"><option value="1.2">قليل جدًا</option><option value="1.375">خفيف · ١–٣ أيام أسبوعيًا</option><option value="1.55">متوسط · ٣–٥ أيام أسبوعيًا</option><option value="1.725">عالٍ · ٦–٧ أيام أسبوعيًا</option></select></label>
+              <label>هدفك<select name="goal"><option value="lose">نزول الوزن</option><option value="maintain">تثبيت الوزن</option><option value="gain">زيادة الوزن</option></select></label>
+            </div>
+            <p id="profile-error" class="message error" role="alert" hidden></p>
+            <button class="primary" type="submit">احسب سعراتي <span aria-hidden="true">←</span></button>
+          </form>
+          <aside class="card calc-side" aria-label="السعرات اليومية">
+            <div class="metric-icon" aria-hidden="true">◎</div>
+            <h3>ملخّص السعرات</h3>
+            <div id="initial-summary"><div class="big-metric">— <small>سعر / يوم</small></div><p>نتيجتك هتظهر هنا بعد الحساب.</p></div>
+            <div id="calculated-summary" hidden></div>
+            <small>الأداة للبالغين ١٨+. أثناء الحمل أو الرضاعة، أو لو عندك احتياج غذائي علاجي، خُد هدفك من مختص.</small>
+          </aside>
+        </div>
+      </section>
+      <section class="stage card preferences" id="stage-2" hidden aria-labelledby="prefs-title">
+        <div class="stage-title"><div><h3 id="prefs-title">ظبّط الخطة على ذوقك</h3><p class="muted">استبعد مكونات أو أكلات قبل ما نكوّن الجدول.</p></div><label class="target-label">هدف السعرات اليومي<input type="number" id="custom-target" inputmode="numeric" step="1"></label></div>
+        <p id="prefs-energy" class="meta-line"></p>
+        <fieldset><legend>مكونات عايز تستبعدها</legend><div class="chips" id="exclusions"></div></fieldset>
+        <fieldset><legend>أكلات محددة</legend><div class="food-exclude"><label class="sr-only" for="specific-food">اختار أكلة</label><select id="specific-food"><option value="">اختار أكلة لاستبعادها</option></select><button type="button" id="add-food" class="outline">استبعد الأكلة</button></div><div id="extra-chips" class="chips"></div></fieldset>
+        <p class="hint">الاستبعاد للأسماء والمكونات المسجّلة في وصفات سُفرة. لو عندك حساسية، راجع مكونات أكلك بنفسك قبل التحضير.</p>
+        <p id="prefs-error" class="message error" role="alert" hidden></p>
+        <div class="row-actions"><button id="generate" class="primary" type="button">اعمل خطة ٤ أسابيع <span aria-hidden="true">←</span></button><button type="button" class="text-link" data-stage="1">رجوع للحاسبة</button></div>
+      </section>
+      <section class="stage" id="stage-3" hidden aria-labelledby="plan-title">
+        <div class="plan-top card">
+          <div><div class="overline"><i></i> جدولك الشخصي</div><h3 id="plan-title">٤ أسابيع على سُفرتك</h3><p class="muted" id="plan-intro"></p></div>
+          <div class="row-actions"><button type="button" class="outline" data-stage="2">عدّل تفضيلاتك</button><button type="button" class="primary" id="download-pdf">نزّل PDF <span aria-hidden="true">↓</span></button></div>
+        </div>
+        <div class="week-tabs" id="week-tabs" aria-label="أسابيع الخطة"></div>
+        <div class="day-tabs" id="day-tabs" aria-label="أيام الأسبوع"></div>
+        <div id="day-summary" class="card day-summary"></div>
+        <p id="plan-status" class="message" role="status" hidden></p>
+        <div id="meals" class="meal-grid"></div>
+      </section>
+    </section>
+  </main>
+  <footer class="site-footer wrap"><span>سُفرة · البيانات بتتحفظ على جهازك</span><button type="button" class="text-link" id="about-button">عن الحسابات والمصادر</button></footer>
+
+  <dialog id="swap-dialog" aria-labelledby="swap-title">
+    <div class="dialog-content">
+      <div class="dialog-head"><div><h3 id="swap-title">اختار بديل للوجبة</h3><p id="swap-context" class="muted"></p></div><button class="icon-button" type="button" data-close="swap-dialog" aria-label="إغلاق">×</button></div>
+      <label for="swap-search">دوّر باسم الأكلة أو المكوّن</label><input id="swap-search" type="search" placeholder="زي فراخ، عدس، أو كفتة" autocomplete="off">
+      <div id="swap-results" class="swap-results"></div>
+      <div class="pagination" id="swap-pagination"></div>
+      <form id="swap-form" hidden>
+        <div id="swap-preview"></div>
+        <label>سعرات الحصة اللي عايزها<input id="swap-kcal" type="number" inputmode="numeric" step="1" required></label>
+        <p id="swap-limit" class="hint"></p>
+        <p id="swap-error" class="message error" role="alert" hidden></p>
+        <button type="submit" class="primary">اعتمد البديل واضبط اليوم <span aria-hidden="true">←</span></button>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="converter-dialog" aria-labelledby="converter-title">
+    <div class="dialog-content">
+      <div class="dialog-head"><div><h3 id="converter-title">حاسبة البدائل</h3><p class="muted" id="converter-context">اعرف كام جرام من البديل يساوي حصتك في السعرات أو البروتين.</p></div><button class="icon-button" type="button" data-close="converter-dialog" aria-label="إغلاق">×</button></div>
+      <form id="converter-form">
+        <div class="field-grid">
+          <label>الأكلة الأصلية<select id="converter-original"></select></label>
+          <label>وزن حصتك <small>جم</small><input id="converter-grams" type="number" min="1" max="2000" value="100" required inputmode="numeric"></label>
+          <label>الأكلة البديلة<select id="converter-alternative"></select></label>
+          <label>عايز تساوي إيه؟<select id="converter-mode"><option value="k">السعرات</option><option value="p">البروتين</option></select></label>
+        </div>
+        <button type="submit" class="primary">احسب وزن البديل <span aria-hidden="true">←</span></button>
+      </form>
+      <div id="converter-output" class="message" role="status" hidden></div>
+      <button type="button" class="outline" id="apply-component" hidden>طبّق التبديل واضبط اليوم</button>
+      <p class="hint">الأوزان للأكل بالحالة المكتوبة. ولو عندك منتج جاهز، استخدم القيمة المكتوبة على العبوة.</p>
+    </div>
+  </dialog>
+  <dialog id="about-dialog" aria-labelledby="about-title">
+    <div class="dialog-content">
+      <div class="dialog-head"><h3 id="about-title">الحسابات والمصادر</h3><button class="icon-button" type="button" data-close="about-dialog" aria-label="إغلاق">×</button></div>
+      <p>السعرات تقدير باستخدام معادلة Mifflin–St Jeor ومعامل نشاط. القيم الغذائية تقديرات للحصة الجاهزة للأكل من مكونات مرجعية ووصفات منزلية مبسّطة. طريقة الطبخ، الزيت والمنتج ممكن يغيّروا القيم.</p>
+      <p>التشكيلات بتمزج أطباق رئيسية مصرية مع نشويات وجوانب مختلفة. كل تغيير يعيد توزيع سعرات اليوم على الحصص غير المثبّتة، ومجموع البروتين والكارب والدهون بيتحدّث معاه.</p>
+      <ul class="sources">
+        <li><a href="https://pubmed.ncbi.nlm.nih.gov/2305711/" target="_blank" rel="noopener noreferrer">معادلة Mifflin–St Jeor</a></li>
+        <li><a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener noreferrer">USDA FoodData Central</a></li>
+        <li><a href="https://www.fao.org/infoods/infoods/tables-and-databases/egypt/tr/" target="_blank" rel="noopener noreferrer">FAO INFOODS · مراجع تركيب الأغذية المصرية</a></li>
+      </ul>
+    </div>
+  </dialog>
+  <noscript>فعّل JavaScript علشان تحسب السعرات وتعمل خطة الوجبات.</noscript>
+</body>
+</html>
