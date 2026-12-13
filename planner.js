@@ -41,17 +41,32 @@
     const target = Math.max(minimum,Math.round((maintenance + adjustment) / 10) * 10);
     return {rmr:Math.round(rmr),maintenance,target,minimum,bmi,maximum:Math.max(minimum,Math.min(5000,maintenance+600))};
   }
-  function macroTarget(target, weight) {
-    const p = Math.round(Math.min(weight * 1.15, target * .35 / 4, 180));
-    const f = Math.round(target * .28 / 9);
+  const modes = {
+    balanced:{label:'متوازن',description:'توزيع مرن بين البروتين والكارب والدهون.', protein:.24,maxProtein:.35,fat:.28,blocked:[]},
+    protein:{label:'بروتين أعلى',description:'أولوية أكبر للوجبات الأعلى في البروتين.', protein:.30,maxProtein:.38,fat:.28,blocked:[]},
+    lowerCarb:{label:'كارب أقل',description:'هدف أقل للكارب مع أولوية لأطباق البروتين والخضار.', protein:.28,maxProtein:.34,fat:.38,blocked:[]},
+    vegetarian:{label:'نباتي',description:'من غير لحوم أو دواجن أو سمك. البيض والألبان متاحين حسب تفضيلاتك.', protein:.22,maxProtein:.28,fat:.30,
+      blocked:['tag:beef','tag:poultry','tag:fish','tag:shellfish','molokhia','orzo','sayRice']}
+  };
+  const getMode = mode => Object.hasOwn(modes,mode) ? modes[mode] : modes.balanced;
+  function macroTarget(target, weight, mode='balanced') {
+    const preset=getMode(mode);
+    const mass=Number.isFinite(weight)&&weight>0 ? weight*(mode==='protein'?1.4:1.15) : target*preset.protein/4;
+    const p = Math.round(Math.min(mass,target*preset.maxProtein/4,180));
+    const f = Math.round(target * preset.fat / 9);
     return {p,f,c:Math.round((target - p * 4 - f * 9)/4),fiber:Math.round(target*.014)};
+  }
+  function exclusionsFor(excluded,mode) {
+    return [...new Set([...excluded,...getMode(mode).blocked])];
+  }
+  function allowedFood(food,blocked) {
+    return !blocked.has(food.id)&&!food.tags.some(tag=>blocked.has('tag:'+tag));
   }
   function eligible(excluded) {
     const blocked = new Set(excluded);
     const pools = [[],[],[],[]];
     for(const meal of meals) {
-      if(meal.items.some(item => blocked.has(item.id)) || meal.tags.some(tag => blocked.has('tag:'+tag))) continue;
-      pools[meal.slot].push(meal);
+      if(meal.items.every(item=>allowedFood(foods[item.id],blocked))) pools[meal.slot].push(meal);
     }
     return pools;
   }
@@ -103,7 +118,7 @@
       return (state >>> 0) / 4294967296;
     };
   }
-  function generate(pools,target,macros,seed) {
+  function generate(pools,target,macros,seed,dayCount=28) {
     if(pools.some(pool=>!pool.length)) throw Error('الاستبعادات دي شالت كل الاختيارات من نوع وجبة واحد على الأقل. راجع اختياراتك وجرب تاني.');
     const extremes = pools.map(pool => pool.reduce((choice,meal)=>({
       min:meal.base.k<choice.min.base.k ? meal : choice.min,
@@ -116,7 +131,7 @@
     const used = new Map();
     const usedRecipe = new Map();
     const days = [];
-    for(let day=0;day<28;day++) {
+    for(let day=0;day<dayCount;day++) {
       let best;
       let bestScore = Infinity;
       for(let trial=0;trial<105;trial++) {
@@ -137,7 +152,8 @@
         const allBase=pre.reduce((total,{meal})=>total+meal.base.k,0);
         const cannotFit=Math.max(0,target-allBase*maximumScale,allBase*minimumScale-target);
         const score = cannotFit*40 + Math.abs(nutrition.k-target)*.30 + Math.max(0,macros.p-nutrition.p)*1.4 +
-          Math.max(0,nutrition.p-macros.p)*.28 + Math.abs(nutrition.f-macros.f)*.40 +
+          Math.max(0,nutrition.p-macros.p)*.28 + Math.abs(nutrition.f-macros.f)*.55 +
+          Math.abs(nutrition.c-macros.c)*.40 +
           recency+duplicateMains*25;
         if(score<bestScore) { best=selected; bestScore=score; }
       }
@@ -148,6 +164,31 @@
       days.push(fitDay(best,target));
     }
     return days;
+  }
+  function buildMeal(slot,items) {
+    if(!Array.isArray(items)||new Set(items.map(item=>item.id)).size!==items.length) throw Error('اختار مكونات مختلفة للوجبة.');
+    const id='custom:'+slot+':'+items.map(item=>item.id+'@'+item.grams).join(',');
+    const model=findMeal(id);
+    if(!model) throw Error('اختار من مكوّن واحد لحد ٣ وحدّد الأوزان بالجرام.');
+    return model;
+  }
+  function refreshDay(day,pools,target,macros,seed) {
+    if(day.entries.every(entry=>entry.fixed)) throw Error('فك تثبيت وجبة واحدة على الأقل عشان تجدّد اليوم.');
+    for(let attempt=0;attempt<18;attempt++) {
+      const [proposal]=generate(pools,target,macros,seed+attempt,1);
+      const fit=fitDay(day.entries.map((entry,i)=>entry.fixed
+        ? {id:entry.meal.id,cal:entry.cal,fixed:true}
+        : {id:proposal.entries[i].meal.id,cal:proposal.entries[i].cal}),target);
+      if(Math.abs(fit.delta)<=12 && fit.entries.some((entry,i)=>entry.meal.id!==day.entries[i].meal.id)) return fit;
+    }
+    throw Error('مفيش تجديد مناسب مع الحصص المثبّتة حاليًا. جرّب تفك تثبيت وجبة.');
+  }
+  function shoppingList(days) {
+    const totals=new Map();
+    for(const day of days) for(const entry of day.entries) for(const {id,grams} of entry.items)
+      totals.set(id,(totals.get(id)||0)+grams);
+    return [...totals].map(([id,grams])=>({id,grams,name:foods[id].name}))
+      .sort((a,b)=>a.name.localeCompare(b.name,'ar'));
   }
   function restore(saved, target) {
     if(!Array.isArray(saved)||saved.length!==28) return null;
@@ -160,5 +201,5 @@
     return Math.round(Math.min(meal.base.k*maximumScale, target-restMin));
   }
   const count = new Set(meals.map(meal=>meal.items.map(item=>item.id).join('-'))).size;
-  globalThis.SofraPlanner = {calculate,macroTarget,eligible,generate,portion,updateDay,replaceItem,toggleFixed,restore,byId,findMeal,maxSwap,count,minimumScale,maximumScale};
+  globalThis.SofraPlanner = {calculate,macroTarget,eligible,generate,portion,updateDay,replaceItem,toggleFixed,restore,byId,findMeal,maxSwap,count,minimumScale,maximumScale,modes,getMode,exclusionsFor,allowedFood,buildMeal,refreshDay,shoppingList};
 })();

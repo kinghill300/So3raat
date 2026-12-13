@@ -16,14 +16,17 @@
     node.textContent=text||'';
     node.classList.toggle('error',warning);
   }
-  const storage = {profile:null, exclusions:[], calorie:null, plan:null};
+  const storage = {profile:null, manual:null, exclusions:[], calorie:null, mode:'balanced'};
   let restored;
   try { restored=JSON.parse(localStorage.getItem(storageKey)); } catch {}
   if(restored?.profile) storage.profile=restored.profile;
+  if(Number.isInteger(restored?.manual?.target) && restored.manual.target>=1200 && restored.manual.target<=5000) storage.manual=restored.manual;
+  if(Object.hasOwn(engine.modes,restored?.mode)) storage.mode=restored.mode;
   if(Array.isArray(restored?.exclusions)) storage.exclusions=restored.exclusions.filter(key=>key.startsWith('tag:') ? tagLabels[key.slice(4)] : foods[key]);
-  let estimate=null, plan=null, week=0, day=0, swap=null, component=null;
+  let estimate=null, plan=null, week=0, day=0, swap=null, component=null, buildSlot=null;
   try {
-    if(storage.profile) estimate=engine.calculate(storage.profile);
+    if(storage.manual) estimate=manualEstimate(storage.manual.target);
+    else if(storage.profile) estimate=engine.calculate(storage.profile);
     if(restored?.plan && Array.isArray(restored.plan.exclusions) && Number.isFinite(restored.plan.target) && restored.plan.macros) {
       const days=engine.restore(restored.plan.days,restored.plan.target);
       if(days) plan={...restored.plan,days};
@@ -31,8 +34,8 @@
   } catch {}
   if(estimate) storage.calorie=Number.isInteger(restored?.calorie) ? restored.calorie : estimate.target;
   function persist() {
-    const record={profile:storage.profile,exclusions:storage.exclusions,calorie:storage.calorie,plan:plan && {
-      target:plan.target,macros:plan.macros,exclusions:plan.exclusions,
+    const record={profile:storage.profile,manual:storage.manual,mode:storage.mode,exclusions:storage.exclusions,calorie:storage.calorie,plan:plan && {
+      target:plan.target,macros:plan.macros,exclusions:plan.exclusions,mode:plan.mode,
       days:plan.days.map(day=>day.entries.map(entry=>({id:entry.meal.id,cal:entry.cal,fixed:entry.fixed})))
     }};
     try { localStorage.setItem(storageKey,JSON.stringify(record)); } catch {}
@@ -87,8 +90,9 @@
     proceed.type='button';
     proceed.addEventListener('click',()=>stage(2));
     panel.replaceChildren(headline,
-      create('p','سعرات التثبيت التقديرية '+number(estimate.maintenance)+' سعر يوميًا.'),
-      create('p','الحرق في الراحة '+number(estimate.rmr)+' سعر يوميًا.'),proceed);
+      ...(estimate.manual ? [create('p','هدف السعرات اللي دخلته بنفسك.')] : [
+        create('p','سعرات التثبيت التقديرية '+number(estimate.maintenance)+' سعر يوميًا.'),
+        create('p','الحرق في الراحة '+number(estimate.rmr)+' سعر يوميًا.')]),proceed);
   }
   $('profile').addEventListener('submit',event=>{
     event.preventDefault();
@@ -97,7 +101,8 @@
       activity:+data.get('activity'),goal:data.get('goal')};
     try {
       estimate=engine.calculate(profile);
-      if(JSON.stringify(profile)!==JSON.stringify(storage.profile)) storage.calorie=estimate.target;
+      if(storage.manual||JSON.stringify(profile)!==JSON.stringify(storage.profile)) storage.calorie=estimate.target;
+      storage.manual=null;
       storage.profile=profile;
       message('profile-error','');
       showSummary();
@@ -124,12 +129,13 @@
   }
   function refreshPrefs() {
     const target=$('custom-target');
-    target.min=Math.max(estimate.minimum,estimate.maintenance-1050, estimate.bmi<18.5 ? estimate.maintenance : 0);
+    target.min=estimate.manual ? estimate.minimum : Math.max(estimate.minimum,estimate.maintenance-1050, estimate.bmi<18.5 ? estimate.maintenance : 0);
     target.max=estimate.maximum;
     target.value=clampToRange(storage.calorie,target);
     $('prefs-energy').textContent='هدف البداية '+number(estimate.target)+' سعر. تقدر تعدّله بين '+number(+target.min)+' و'+number(+target.max)+' سعر يوميًا.';
     document.querySelectorAll('#exclusions input').forEach(input=>{ input.checked=storage.exclusions.includes(input.value); });
     renderExcluded();
+    renderModes();
     message('prefs-error','');
   }
   function clampToRange(value,input) {
@@ -156,10 +162,12 @@
       return;
     }
     const target=+targetInput.value;
-    const macros=engine.macroTarget(target,storage.profile.weight);
+    const weight=storage.manual ? storage.manual.weight : storage.profile?.weight;
+    const macros=engine.macroTarget(target,weight,storage.mode);
     try {
-      const pools=engine.eligible(storage.exclusions);
-      plan={target,macros,exclusions:[...storage.exclusions],days:engine.generate(pools,target,macros,Date.now())};
+      const exclusions=engine.exclusionsFor(storage.exclusions,storage.mode);
+      const pools=engine.eligible(exclusions);
+      plan={target,macros,exclusions,mode:storage.mode,days:engine.generate(pools,target,macros,Date.now())};
       storage.calorie=target;
       week=0; day=0;
       persist();
@@ -182,7 +190,8 @@
   function renderDay(notice) {
     if(!plan) return;
     const current=plan.days[week*7+day];
-    $('plan-intro').textContent='هدف يومي '+number(plan.target)+' سعر وقرابة '+number(plan.macros.p)+' جم بروتين. راجع القيم الفعلية لكل يوم.';
+    $('plan-intro').textContent=engine.getMode(plan.mode).label+' · '+number(plan.target)+' سعر يوميًا · هدف البروتين '+number(plan.macros.p)+' جم';
+    $('open-shopping').textContent='مشتريات الأسبوع '+number(week+1);
     $('week-tabs').replaceChildren(...Array.from({length:4},(_,index)=>tab('الأسبوع '+number(index+1),()=>{
       week=index; day=0; renderDay(); focusedTabs('week-tabs',week);
     },week===index)));
@@ -232,7 +241,9 @@
         renderDay(entry.fixed?'تم فك تثبيت الحصة.':'تم تثبيت الحصة عند التعديلات الجاية.');
         document.querySelector('[data-lock="'+index+'"]').focus({preventScroll:true});
       });
-      actions.append(change,replace,lock);
+      const build=action('ركّب وجبة','تركيب وجبة '+slots[index],()=>openBuilder(index));
+      const log=action('سجّل أكلك','سجّل وجبة '+slots[index],()=>journal.open(index));
+      actions.append(change,replace,build,lock,log);
       card.append(head,create('h4',foods[entry.meal.main].name),list,
         create('p',number(entry.nutrition.p)+' جم بروتين · '+number(entry.nutrition.c)+' جم كارب · '+number(entry.nutrition.f)+' جم دهون'),actions);
       return card;
@@ -434,6 +445,150 @@
     finally {button.disabled=false;button.textContent='نزّل PDF ↓';}
   });
 
+  function manualEstimate(target) { return {manual:true,target,minimum:1200,maximum:5000}; }
+  for(const control of document.querySelectorAll('[data-open-manual]')) control.addEventListener('click',()=>{
+    $('manual-kcal').value=storage.manual?.target ?? '';
+    $('manual-weight').value=storage.manual?.weight ?? '';
+    $('manual-dialog').showModal();
+  });
+  $('manual-form').addEventListener('submit',event=>{
+    event.preventDefault();
+    const target=+$('manual-kcal').value;
+    storage.manual={target,weight:$('manual-weight').value ? +$('manual-weight').value : null};
+    storage.calorie=target;
+    estimate=manualEstimate(target);
+    persist();showSummary();$('manual-dialog').close();stage(2);
+  });
+  function renderModes() {
+    $('plan-modes').replaceChildren(...Object.entries(engine.modes).map(([id,mode])=>tab(mode.label,()=>{
+      storage.mode=id;persist();renderModes();
+      $('plan-modes').querySelector('[aria-pressed="true"]').focus();
+    },storage.mode===id)));
+    $('mode-hint').textContent=engine.getMode(storage.mode).description;
+  }
+  function action(text,label,handler) {
+    const button=create('button',text,'outline');
+    button.type='button';
+    button.setAttribute('aria-label',label);
+    button.addEventListener('click',handler);
+    return button;
+  }
+  function download(blob,name) {
+    const url=URL.createObjectURL(blob);
+    const link=create('a');
+    link.href=url;link.download=name;
+    document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+  async function copyText(text,name,place) {
+    try { await navigator.clipboard.writeText(text);message(place,'تم النسخ.'); }
+    catch { download(new Blob([text],{type:'text/plain;charset=utf-8'}),name);message(place,'نزلت لك نسخة نصية.'); }
+  }
+  const currentDay=()=>plan.days[week*7+day];
+  const journal=SofraTracking.start({currentDay,download,message,create});
+  $('open-journal').addEventListener('click',()=>journal.open());
+  $('refresh-day').addEventListener('click',()=>{
+    try {
+      plan.days[week*7+day]=engine.refreshDay(currentDay(),engine.eligible(plan.exclusions),plan.target,plan.macros,Date.now());
+      persist();renderDay('تم تجديد الوجبات غير المثبّتة لليوم.');
+    } catch(error) { message('plan-status',error.message,true); }
+  });
+  $('copy-day').addEventListener('click',()=>{
+    const text=currentDay().entries.map((entry,i)=>slots[i]+' · '+number(entry.nutrition.k)+' سعر\n'+entry.items.map(item=>foods[item.id].name+' — '+number(item.grams)+' جم').join('\n'));
+    copyText('سُفرة · اليوم '+number(week*7+day+1)+'\n\n'+text.join('\n\n'),'Sofra-Day.txt','plan-status');
+  });
+
+  let purchased={};
+  try { purchased=JSON.parse(localStorage.getItem('sofra-shopping-v1'))||{}; } catch {}
+  const weekItems=()=>engine.shoppingList(plan.days.slice(week*7,week*7+7));
+  function renderShopping() {
+    const items=weekItems();
+    const part=purchased[week]||{};
+    const update=()=>{$('shopping-progress').textContent=number(items.filter(item=>part[item.id]===item.grams).length)+' من '+number(items.length)+' صنف اتعلّم عليهم';};
+    $('shopping-title').textContent='مشتريات الأسبوع '+number(week+1);
+    $('shopping-items').replaceChildren(...items.map(item=>{
+      const label=create('label',undefined,'shopping-row');
+      const check=create('input');
+      check.type='checkbox';check.checked=part[item.id]===item.grams;
+      check.addEventListener('change',()=>{
+        if(check.checked) part[item.id]=item.grams;
+        else delete part[item.id];
+        purchased[week]=part;
+        try { localStorage.setItem('sofra-shopping-v1',JSON.stringify(purchased)); } catch {}
+        update();
+      });
+      label.append(check,create('span',item.name),create('b',number(item.grams)+' جم'));
+      return label;
+    }));
+    update();
+  }
+  $('open-shopping').addEventListener('click',()=>{
+    renderShopping();message('shopping-message','');$('shopping-dialog').showModal();
+  });
+  $('copy-shopping').addEventListener('click',()=>{
+    const rows=weekItems().map(item=>(purchased[week]?.[item.id]===item.grams?'✓ ':'□ ')+item.name+' — '+number(item.grams)+' جم');
+    copyText('سُفرة · مشتريات الأسبوع '+number(week+1)+'\nالأوزان بعد التحضير\n\n'+rows.join('\n'),'Sofra-Shopping.txt','shopping-message');
+  });
+
+  function openBuilder(slot) {
+    buildSlot=slot;
+    const meal=currentDay().entries[slot];
+    const blocked=new Set(plan.exclusions);
+    const allowed=foodList.filter(food=>engine.allowedFood(food,blocked));
+    $('build-title').textContent='ركّب وجبة '+slots[slot];
+    $('build-items').replaceChildren(...Array.from({length:3},(_,i)=>{
+      const row=create('div',undefined,'field-grid');
+      const foodLabel=create('label','المكوّن '+number(i+1));
+      const select=create('select');
+      select.append(makeOption('','اختار مكوّن'),...allowed.map(food=>makeOption(food.id,food.name)));
+      const gramsLabel=create('label','الوزن بالجرام');
+      const grams=create('input');
+      Object.assign(grams,{type:'number',min:'1',max:'2000',step:'1',value:meal.items[i]?.grams??100,inputMode:'numeric'});
+      select.value=meal.items[i]?.id??'';
+      foodLabel.append(select);gramsLabel.append(grams);row.append(foodLabel,gramsLabel);
+      return row;
+    }));
+    $('build-auto').checked=true;
+    showBuildPreview();
+    $('build-dialog').showModal();
+  }
+  function readBuild() {
+    const items=[...$('build-items').children].map(row=>({id:row.querySelector('select').value,grams:+row.querySelector('input').value})).filter(item=>item.id);
+    const model=engine.buildMeal(buildSlot,items);
+    const calories=$('build-auto').checked ? currentDay().entries[buildSlot].cal : model.base.k;
+    const portion=engine.portion(model,calories);
+    return {model,calories,portion};
+  }
+  function showBuildPreview() {
+    try {
+      const {portion}=readBuild();
+      $('build-preview').textContent=portion.items.map(item=>foods[item.id].name+' '+number(item.grams)+' جم').join(' · ')+' — '+number(portion.nutrition.k)+' سعر / '+number(portion.nutrition.p)+' جم بروتين';
+      message('build-error','');
+    } catch(error) { $('build-preview').textContent='';message('build-error',error.message,true); }
+  }
+  $('build-form').addEventListener('input',showBuildPreview);
+  $('build-form').addEventListener('submit',event=>{
+    event.preventDefault();
+    try {
+      const {model,calories}=readBuild();
+      const next=engine.updateDay(currentDay(),buildSlot,model.id,calories,plan.target);
+      if(Math.abs(next.delta)>12) throw Error('الحصة دي بعيدة عن هدف اليوم. عدّل الكمية أو فك تثبيت وجبة تانية.');
+      plan.days[week*7+day]=next;
+      persist();$('build-dialog').close();renderDay('تم اعتماد الوجبة وإعادة ضبط حصص اليوم.');
+    } catch(error) { message('build-error',error.message,true); }
+  });
+
+  function setTheme(dark) {
+    document.documentElement.dataset.theme=dark ? 'dark' : 'light';
+    $('theme-toggle').setAttribute('aria-pressed',dark);
+    $('theme-toggle').textContent=dark ? '☀' : '☾';
+  }
+  try { setTheme(localStorage.getItem('sofra-theme')==='dark'); } catch {}
+  $('theme-toggle').addEventListener('click',()=>{
+    const dark=document.documentElement.dataset.theme!=='dark';
+    setTheme(dark);
+    try { localStorage.setItem('sofra-theme',dark?'dark':'light'); } catch {}
+  });
   if(storage.profile&&estimate) for(const [name,value] of Object.entries(storage.profile)) $('profile').elements[name].value=value;
   showSummary();
   stage(plan?3:1,false);

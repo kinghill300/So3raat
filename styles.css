@@ -131,3 +131,45 @@ dialog::backdrop{background:#1a221bb0;backdrop-filter:blur(2px)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
 
 #apply-component{margin-top:10px}
+
+/* Planning tools, purchase lists and the personal journal. */
+.mode-grid,.plan-tools{display:flex;gap:8px;flex-wrap:wrap}
+.mode-grid button{padding:7px 14px;border:1px solid var(--line);background:var(--paper);border-radius:9px;font-weight:800}
+.mode-grid button[aria-pressed=true]{color:var(--orange-dark);background:var(--soft);border-color:#b9826e}
+.plan-tools{margin-top:15px}
+.plan-tools button{min-height:38px;padding-block:4px}
+.list-toolbar,.shopping-row,.journal-row,.check-inline{display:flex;align-items:center;gap:10px}
+.list-toolbar{justify-content:space-between;margin:9px 0}
+.checklist{max-height:52vh;overflow:auto}
+.shopping-row{padding:8px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.shopping-row span{flex:1}
+.shopping-row b{white-space:nowrap}
+.shopping-row:has(:checked) span,.shopping-row:has(:checked) b{text-decoration:line-through;color:var(--muted)}
+.shopping-row input,.check-inline input{width:17px;min-height:17px;margin:0;accent-color:var(--orange)}
+.journal-row{margin:7px 0;flex-wrap:wrap;align-items:end}
+.journal-row label{flex:1;min-width:120px}
+.journal-row button{margin-bottom:3px}
+.journal-metrics{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.journal-metrics span{background:var(--soft);border-radius:7px;padding:3px 9px;font-size:12px;font-weight:800}
+.journal-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.journal-calendar button{padding-inline:2px}
+.journal-calendar .has-entry{background:#e1eadc;border-color:#93ad89;color:#2c4935}
+.journal-calendar [aria-pressed=true]{outline:2px solid #b65b3b;outline-offset:0}
+.import-control{cursor:pointer}
+.import-control:focus-within{outline:3px solid #b65b3b;outline-offset:3px}
+
+[data-theme=dark]{color-scheme:dark;--bg:#1c211c;--paper:#252c24;--ink:#f3ede1;--muted:#c2c8b8;--line:#414a3e;--orange:#a74c35;--orange-dark:#ffb89e;--green:#354b39;--soft:#3d3329;--shadow:0 20px 46px #0002}
+[data-theme=dark] .primary:hover{background:#85402e;border-color:#85402e}
+[data-theme=dark] input,[data-theme=dark] select,[data-theme=dark] .chip,[data-theme=dark] .week-tabs button,[data-theme=dark] .day-tabs button,[data-theme=dark] .swap-option{background:#2d352b;border-color:var(--line)}
+[data-theme=dark] .outline{border-color:#66725e}
+[data-theme=dark] .outline:hover{background:#384034}
+[data-theme=dark] .hero-meta,[data-theme=dark] label small,[data-theme=dark] .meal-card ul{color:var(--muted)}
+[data-theme=dark] .hero-meta b,[data-theme=dark] .day-nutrients b,[data-theme=dark] .meta-line{color:#c5dbb5}
+[data-theme=dark] .art-caption{color:#242c20}
+[data-theme=dark] .steps,[data-theme=dark] .steps span,[data-theme=dark] .meal-hd b{background:#384034}
+[data-theme=dark] .steps li[aria-current] button,[data-theme=dark] .steps li[aria-current] span,[data-theme=dark] .chip.active,[data-theme=dark] .chip:has(:checked),[data-theme=dark] .day-tabs button[aria-pressed=true],[data-theme=dark] .swap-option[aria-pressed=true]{background:#52382e;color:#ffceb6}
+[data-theme=dark] .week-tabs button[aria-pressed=true],[data-theme=dark] .journal-calendar .has-entry{background:#4a613f;color:#f5ffec}
+[data-theme=dark] .meal-card li{border-color:var(--line)}
+[data-theme=dark] .message{background:#324733;color:#e7f2dd;border-color:#5c7254}
+[data-theme=dark] .message.error{background:#552d25;color:#ffccb7;border-color:#a46654}
+@media(max-width:480px){.top-inner nav a{display:none}.plan-tools button{flex:1 0 42%}.journal-row{gap:5px}.journal-row label{flex-basis:100%}}

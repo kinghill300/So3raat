@@ -11,6 +11,7 @@
   <script defer src="catalog.js"></script>
   <script defer src="planner.js"></script>
   <script defer src="pdf.js"></script>
+  <script defer src="tracking.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -21,6 +22,7 @@
         <a href="#calculator">حاسبة السعرات</a>
         <button type="button" class="nav-link" data-open-converter>حاسبة البدائل</button>
         <button type="button" class="outline compact" id="nav-plan" hidden>خطتي <span aria-hidden="true">↙</span></button>
+        <button type="button" class="outline compact" id="theme-toggle" aria-label="تبديل الوضع الفاتح والداكن" aria-pressed="false">☾</button>
       </nav>
     </div>
   </header>
@@ -30,7 +32,7 @@
         <div class="overline"><i></i> تخطيط الوجبات بالأكل المصري</div>
         <h1 id="hero-title">نظّم أكلك،<br><em>على ذوقك.</em></h1>
         <p>احسب احتياجك، واستلم خطة ٤ أسابيع من أكلات البيت المصري. غيّر أي وجبة في يومك، وسُفرة تضبط حصص الباقي.</p>
-        <div class="hero-actions"><a class="primary" href="#calculator">احسب سعراتك <span aria-hidden="true">↙</span></a><button class="text-link" type="button" data-open-converter>جرّب حاسبة البدائل</button></div>
+        <div class="hero-actions"><a class="primary" href="#calculator">احسب سعراتك <span aria-hidden="true">↙</span></a><button class="outline" type="button" data-open-manual>عارف سعراتك؟</button></div>
         <div class="hero-meta"><span><b id="catalog-short">١٬٠٠٠+</b> تشكيلة مصرية</span><span><b>٢٨</b> يوم قابل للتعديل</span><span><b dir="ltr">PDF</b> للأوفلاين</span></div>
       </div>
       <div class="hero-art">
@@ -62,7 +64,7 @@
               <label>هدفك<select name="goal"><option value="lose">نزول الوزن</option><option value="maintain">تثبيت الوزن</option><option value="gain">زيادة الوزن</option></select></label>
             </div>
             <p id="profile-error" class="message error" role="alert" hidden></p>
-            <button class="primary" type="submit">احسب سعراتي <span aria-hidden="true">←</span></button>
+            <div class="row-actions"><button class="primary" type="submit">احسب سعراتي <span aria-hidden="true">←</span></button><button class="text-link" type="button" data-open-manual>ادخل هدف جاهز</button></div>
           </form>
           <aside class="card calc-side" aria-label="السعرات اليومية">
             <div class="metric-icon" aria-hidden="true">◎</div>
@@ -76,6 +78,7 @@
       <section class="stage card preferences" id="stage-2" hidden aria-labelledby="prefs-title">
         <div class="stage-title"><div><h3 id="prefs-title">ظبّط الخطة على ذوقك</h3><p class="muted">استبعد مكونات أو أكلات قبل ما نكوّن الجدول.</p></div><label class="target-label">هدف السعرات اليومي<input type="number" id="custom-target" inputmode="numeric" step="1"></label></div>
         <p id="prefs-energy" class="meta-line"></p>
+        <fieldset><legend>شكل الخطة</legend><div id="plan-modes" class="mode-grid"></div><p id="mode-hint" class="hint"></p></fieldset>
         <fieldset><legend>مكونات عايز تستبعدها</legend><div class="chips" id="exclusions"></div></fieldset>
         <fieldset><legend>أكلات محددة</legend><div class="food-exclude"><label class="sr-only" for="specific-food">اختار أكلة</label><select id="specific-food"><option value="">اختار أكلة لاستبعادها</option></select><button type="button" id="add-food" class="outline">استبعد الأكلة</button></div><div id="extra-chips" class="chips"></div></fieldset>
         <p class="hint">الاستبعاد للأسماء والمكونات المسجّلة في وصفات سُفرة. لو عندك حساسية، راجع مكونات أكلك بنفسك قبل التحضير.</p>
@@ -89,6 +92,12 @@
         </div>
         <div class="week-tabs" id="week-tabs" aria-label="أسابيع الخطة"></div>
         <div class="day-tabs" id="day-tabs" aria-label="أيام الأسبوع"></div>
+        <div class="plan-tools" aria-label="أدوات الخطة">
+          <button class="outline" type="button" id="open-shopping">مشتريات الأسبوع</button>
+          <button class="outline" type="button" id="open-journal">سجلي ومتابعتي</button>
+          <button class="outline" type="button" id="refresh-day">جدّد اليوم</button>
+          <button class="outline" type="button" id="copy-day">انسخ اليوم</button>
+        </div>
         <div id="day-summary" class="card day-summary"></div>
         <p id="plan-status" class="message" role="status" hidden></p>
         <div id="meals" class="meal-grid"></div>
@@ -141,6 +150,49 @@
       </ul>
     </div>
   </dialog>
+  <dialog id="manual-dialog" aria-labelledby="manual-title"><div class="dialog-content">
+    <div class="dialog-head"><h3 id="manual-title">ابدأ بهدف سعرات عندك</h3><button class="icon-button" type="button" data-close="manual-dialog" aria-label="إغلاق">×</button></div>
+    <form id="manual-form">
+      <div class="field-grid">
+        <label>هدف السعرات في اليوم<input id="manual-kcal" type="number" min="1200" max="5000" required inputmode="numeric" placeholder="١٨٠٠"></label>
+        <label>وزنك بالكيلو (اختياري)<input id="manual-weight" type="number" min="35" max="300" step="0.1" inputmode="decimal"></label>
+      </div>
+      <p class="hint">استخدم هدف يومي مناسب ليك. لو محتاج تحسب احتياجك، ارجع للحاسبة.</p>
+      <button class="primary" type="submit">اختار تفضيلاتك ←</button>
+    </form>
+  </div></dialog>
+  <dialog id="shopping-dialog" aria-labelledby="shopping-title"><div class="dialog-content">
+    <div class="dialog-head"><div><h3 id="shopping-title">مشتريات الأسبوع</h3><p class="muted">الكميات من حصص الخطة بعد التحضير. احسب احتياجك الني حسب وصفتك.</p></div><button class="icon-button" type="button" data-close="shopping-dialog" aria-label="إغلاق">×</button></div>
+    <div class="list-toolbar"><p id="shopping-progress" class="hint"></p><button id="copy-shopping" class="outline compact" type="button">انسخ الليستة</button></div>
+    <div class="checklist" id="shopping-items"></div><p id="shopping-message" class="message" role="status" hidden></p>
+  </div></dialog>
+  <dialog id="build-dialog" aria-labelledby="build-title"><div class="dialog-content">
+    <div class="dialog-head"><div><h3 id="build-title">ركّب وجبتك</h3><p class="muted">اختار لحد ٣ مكونات. تقدر توزّنهم بنفسك أو تخلّي سُفرة تضبط الكميات على سعرات الوجبة.</p></div><button class="icon-button" type="button" data-close="build-dialog" aria-label="إغلاق">×</button></div>
+    <form id="build-form">
+      <div id="build-items"></div>
+      <label class="check-inline"><input id="build-auto" type="checkbox" checked> اضبط الكميات على سعرات الحصة الحالية</label>
+      <p id="build-preview" class="meta-line" aria-live="polite"></p>
+      <p id="build-error" class="message error" role="alert" hidden></p>
+      <button class="primary" type="submit">اعتمد الوجبة ←</button>
+    </form>
+  </div></dialog>
+  <dialog id="journal-dialog" aria-labelledby="journal-title"><div class="dialog-content">
+    <div class="dialog-head"><div><h3 id="journal-title">سجلي ومتابعتي</h3><p class="muted">سجّل اللي أكلته فعلاً. السجل مستقل عن جدول الوجبات.</p></div><button class="icon-button" type="button" data-close="journal-dialog" aria-label="إغلاق">×</button></div>
+    <label>تاريخ التسجيل<input id="journal-date" type="date" required></label>
+    <div class="journal-metrics" id="journal-metrics"></div>
+    <form id="journal-form">
+      <div id="journal-meals"></div>
+      <div class="field-grid">
+        <label>المية <small>كوبايات ٢٥٠ مل</small><input id="journal-water" type="number" min="0" max="40" inputmode="numeric"></label>
+        <label>الوزن <small>كجم، اختياري</small><input id="journal-weight" type="number" min="35" max="300" step="0.1" inputmode="decimal"></label>
+      </div>
+      <button type="submit" class="primary">احفظ تسجيل اليوم</button>
+    </form>
+    <p id="journal-message" class="message" role="status" hidden></p>
+    <h4>آخر ٤ أسابيع</h4><div class="journal-calendar" id="journal-calendar" aria-label="أيام التسجيل"></div>
+    <p id="journal-weight-history" class="meta-line"></p>
+    <div class="row-actions"><button id="export-journal" class="outline compact" type="button">نزّل نسخة من سجلك</button><label class="outline compact import-control">استورد نسخة<input id="import-journal" class="sr-only" type="file" accept=".json,application/json"></label></div>
+  </div></dialog>
   <noscript>فعّل JavaScript علشان تحسب السعرات وتعمل خطة الوجبات.</noscript>
 </body>
 </html>
